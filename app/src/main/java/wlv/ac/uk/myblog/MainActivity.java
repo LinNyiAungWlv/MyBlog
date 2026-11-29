@@ -5,10 +5,12 @@ import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.SearchView;
@@ -23,6 +25,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.List;
 
 import wlv.ac.uk.myblog.data.MessageRepository;
+import wlv.ac.uk.myblog.linkedin.LinkedInSession;
 import wlv.ac.uk.myblog.model.Message;
 
 /**
@@ -189,6 +192,37 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == R.id.action_linkedin) {
+            showLinkedInAccount();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    // ----- LinkedIn account -----
+
+    /** Opens the LinkedIn login, or shows who is logged in with an option to log out. */
+    private void showLinkedInAccount() {
+        LinkedInSession session = new LinkedInSession(this);
+        if (!session.isLoggedIn()) {
+            startActivity(new Intent(this, LinkedInLoginActivity.class));
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.linkedin_account)
+                .setMessage(getString(R.string.linkedin_connected_as, session.getName()))
+                .setNegativeButton(R.string.close, null)
+                .setPositiveButton(R.string.linkedin_log_out, (dialog, which) -> {
+                    session.clear();
+                    // Also clear LinkedIn's cookies so a different account can log in next time
+                    CookieManager.getInstance().removeAllCookies(null);
+                    Toast.makeText(this, R.string.linkedin_logged_out, Toast.LENGTH_SHORT).show();
+                })
+                .show();
     }
 
     /**

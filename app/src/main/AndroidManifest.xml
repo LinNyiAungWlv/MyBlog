@@ -47,6 +47,9 @@
             android:name=".MessageDetailActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".LinkedInLoginActivity"
+            android:exported="false" />
 
         <!-- Gives other apps (e.g. the camera) temporary access to our files -->
         <provider

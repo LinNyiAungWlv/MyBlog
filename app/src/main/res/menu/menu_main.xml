@@ -10,4 +10,10 @@
         android:title="@string/search"
         app:actionViewClass="androidx.appcompat.widget.SearchView"
         app:showAsAction="ifRoom|collapseActionView" />
+
+    <!-- In the ⋮ overflow menu: log in to / out of LinkedIn -->
+    <item
+        android:id="@+id/action_linkedin"
+        android:title="@string/linkedin_account"
+        app:showAsAction="never" />
 </menu>

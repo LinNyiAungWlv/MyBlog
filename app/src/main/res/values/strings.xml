@@ -6,6 +6,16 @@
     <string name="search_hint">Search messages</string>
     <string name="no_search_results">No messages match \"%1$s\"</string>
     <string name="selected_count">%1$d selected</string>
+
+    <!-- LinkedIn -->
+    <string name="linkedin_account">LinkedIn account</string>
+    <string name="linkedin_login">Log in to LinkedIn</string>
+    <string name="linkedin_connected_as">Connected to LinkedIn as %1$s</string>
+    <string name="linkedin_login_cancelled">LinkedIn login cancelled</string>
+    <string name="linkedin_login_failed">LinkedIn login failed. Please try again.</string>
+    <string name="linkedin_log_out">Log out</string>
+    <string name="linkedin_logged_out">Logged out of LinkedIn</string>
+    <string name="close">Close</string>
     <string name="delete_selected_title">Delete selected messages?</string>
     <string name="delete_selected_confirm">%1$d selected will be permanently removed from your device.</string>
     <string name="messages_deleted">%1$d deleted</string>
