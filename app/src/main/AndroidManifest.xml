@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Needed to upload messages to LinkedIn. Everything else works offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the app check if the device is online before trying to upload -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The app can use a camera, but still installs on devices without one -->
     <uses-feature
         android:name="android.hardware.camera.any"
