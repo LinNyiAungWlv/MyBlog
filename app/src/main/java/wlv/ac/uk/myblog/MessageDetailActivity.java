@@ -13,7 +13,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -25,9 +28,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.File;
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import wlv.ac.uk.myblog.data.ImageStorage;
 import wlv.ac.uk.myblog.data.MessageRepository;
+import wlv.ac.uk.myblog.linkedin.LinkedInApi;
+import wlv.ac.uk.myblog.linkedin.LinkedInSession;
+import wlv.ac.uk.myblog.linkedin.LinkedInUploader;
 import wlv.ac.uk.myblog.model.Message;
 
 /**
@@ -44,6 +52,17 @@ public class MessageDetailActivity extends AppCompatActivity {
     private TextView textDate;
     private TextView textBody;
     private ImageView imageMessage;
+
+    // Background thread for network work, so the screen never freezes
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    /** Opens the LinkedIn login; if it succeeds, carries on with the upload. */
+    private final ActivityResultLauncher<Intent> linkedInLogin =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    uploadMessage();
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,6 +141,9 @@ public class MessageDetailActivity extends AppCompatActivity {
         } else if (itemId == R.id.action_delete) {
             confirmDelete();
             return true;
+        } else if (itemId == R.id.action_upload) {
+            startUpload();
+            return true;
         }
         return super.onOptionsItemSelected(item);
     }
@@ -152,6 +174,74 @@ public class MessageDetailActivity extends AppCompatActivity {
         }
 
         startActivity(Intent.createChooser(send, getString(R.string.share_via)));
+    }
+
+    // ----- upload to LinkedIn -----
+
+    /** Checks the connection and the LinkedIn login before uploading. */
+    private void startUpload() {
+        if (!LinkedInUploader.isOnline(this)) {
+            Toast.makeText(this, R.string.no_internet, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!new LinkedInSession(this).isLoggedIn()) {
+            Toast.makeText(this, R.string.linkedin_login_first, Toast.LENGTH_SHORT).show();
+            linkedInLogin.launch(new Intent(this, LinkedInLoginActivity.class));
+            return;
+        }
+        uploadMessage();
+    }
+
+    /** Posts this message to LinkedIn on a background thread, showing a progress dialog meanwhile. */
+    private void uploadMessage() {
+        Message message = repository.getById(messageId);
+        if (message == null) {
+            return;
+        }
+
+        AlertDialog progress = new MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.uploading)
+                .setCancelable(false)
+                .show();
+
+        executor.execute(() -> {
+            try {
+                new LinkedInUploader(this).upload(message);
+                repository.markUploaded(message.getId());
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    progress.dismiss();
+                    Toast.makeText(this, R.string.upload_done, Toast.LENGTH_SHORT).show();
+                    showMessage();
+                });
+            } catch (LinkedInApi.LinkedInException e) {
+                if (e.httpCode == 401) {
+                    // Token no longer accepted: forget it so the next upload asks to log in again
+                    new LinkedInSession(this).clear();
+                }
+                runOnUiThread(() -> showUploadError(progress, e.httpCode == 401
+                        ? getString(R.string.linkedin_session_expired)
+                        : e.getMessage()));
+            } catch (Exception e) {
+                runOnUiThread(() -> showUploadError(progress, e.getMessage()));
+            }
+        });
+    }
+
+    private void showUploadError(AlertDialog progress, String details) {
+        if (isDestroyed()) return;
+        progress.dismiss();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.upload_failed)
+                .setMessage(details)
+                .setPositiveButton(R.string.ok, null)
+                .show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        executor.shutdown();
     }
 
     /** Asks the user to confirm before deleting, because it cannot be undone. */

@@ -16,6 +16,14 @@
     <string name="linkedin_log_out">Log out</string>
     <string name="linkedin_logged_out">Logged out of LinkedIn</string>
     <string name="close">Close</string>
+    <string name="upload_to_linkedin">Upload to LinkedIn</string>
+    <string name="uploading">Uploading to LinkedIn…</string>
+    <string name="upload_done">Posted to LinkedIn</string>
+    <string name="upload_failed">Upload failed</string>
+    <string name="no_internet">No internet connection. Please connect and try again.</string>
+    <string name="linkedin_login_first">Please log in to LinkedIn first</string>
+    <string name="linkedin_session_expired">Your LinkedIn login has expired. Please log in again.</string>
+    <string name="ok">OK</string>
     <string name="delete_selected_title">Delete selected messages?</string>
     <string name="delete_selected_confirm">%1$d selected will be permanently removed from your device.</string>
     <string name="messages_deleted">%1$d deleted</string>

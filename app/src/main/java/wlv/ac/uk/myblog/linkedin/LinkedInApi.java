@@ -2,6 +2,7 @@ package wlv.ac.uk.myblog.linkedin;
 
 import android.net.Uri;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -32,6 +33,10 @@ public class LinkedInApi {
 
     // REST API
     private static final String USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
+    private static final String POSTS_URL = "https://api.linkedin.com/rest/posts";
+    private static final String IMAGES_URL = "https://api.linkedin.com/rest/images?action=initializeUpload";
+    // LinkedIn's versioned API needs the version (year + month) in every request
+    private static final String API_VERSION = "202611";
 
     private static final int TIMEOUT_MS = 15000;
 
@@ -116,7 +121,113 @@ public class LinkedInApi {
         }
     }
 
+    /**
+     * Uploads an image to LinkedIn in two steps and returns its id (e.g. "urn:li:image:C4E...").
+     * 1. Ask LinkedIn for an upload address.
+     * 2. Send the image bytes to that address.
+     */
+    public static String uploadImage(String accessToken, String memberId, byte[] imageBytes) throws IOException {
+        // Step 1: initialise the upload
+        HttpURLConnection conn = openRest(IMAGES_URL, "POST", accessToken);
+        conn.setRequestProperty("Content-Type", "application/json");
+        String uploadUrl;
+        String imageUrn;
+        try {
+            JSONObject request = new JSONObject()
+                    .put("initializeUploadRequest", new JSONObject()
+                            .put("owner", "urn:li:person:" + memberId));
+            writeBody(conn, request.toString().getBytes(StandardCharsets.UTF_8));
+
+            JSONObject value = readJson(conn).getJSONObject("value");
+            uploadUrl = value.getString("uploadUrl");
+            imageUrn = value.getString("image");
+        } catch (JSONException e) {
+            throw new IOException("Unexpected reply from LinkedIn", e);
+        }
+
+        // Step 2: send the image itself
+        HttpURLConnection upload = open(uploadUrl, "PUT");
+        upload.setRequestProperty("Authorization", "Bearer " + accessToken);
+        upload.setRequestProperty("Content-Type", "application/octet-stream");
+        writeBody(upload, imageBytes);
+        try {
+            int code = upload.getResponseCode();
+            if (code >= 400) {
+                throw new LinkedInException(code, "Image upload failed (" + code + ")");
+            }
+        } finally {
+            upload.disconnect();
+        }
+        return imageUrn;
+    }
+
+    /**
+     * Creates a public post on the member's LinkedIn profile.
+     *
+     * @param imageUrn id from uploadImage(), or null for a text-only post
+     * @return the id of the new post, as given in LinkedIn's "x-restli-id" reply header
+     */
+    public static String createPost(String accessToken, String memberId, String text, String imageUrn)
+            throws IOException {
+        HttpURLConnection conn = openRest(POSTS_URL, "POST", accessToken);
+        conn.setRequestProperty("Content-Type", "application/json");
+        try {
+            JSONObject post = new JSONObject()
+                    .put("author", "urn:li:person:" + memberId)
+                    .put("commentary", escapeLittleText(text))
+                    .put("visibility", "PUBLIC")
+                    .put("distribution", new JSONObject()
+                            .put("feedDistribution", "MAIN_FEED")
+                            .put("targetEntities", new JSONArray())
+                            .put("thirdPartyDistributionChannels", new JSONArray()))
+                    .put("lifecycleState", "PUBLISHED")
+                    .put("isReshareDisabledByAuthor", false);
+            if (imageUrn != null) {
+                post.put("content", new JSONObject()
+                        .put("media", new JSONObject().put("id", imageUrn)));
+            }
+            writeBody(conn, post.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            throw new IOException("Could not build the post", e);
+        }
+
+        try {
+            int code = conn.getResponseCode();
+            if (code >= 400) {
+                String body = readText(conn.getErrorStream());
+                throw new LinkedInException(code, "LinkedIn error " + code + ": " + body);
+            }
+            return conn.getHeaderField("x-restli-id");
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /**
+     * LinkedIn reads post text in its "little text format", where characters like ( ) # @ * _
+     * have special meanings. A backslash in front makes them appear as normal text.
+     */
+    static String escapeLittleText(String text) {
+        StringBuilder out = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            if ("\\|{}@[]()<>#*_~".indexOf(c) >= 0) {
+                out.append('\\');
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
     // ----- small helpers for HTTP -----
+
+    /** Opens a request to LinkedIn's versioned REST API with the headers it requires. */
+    private static HttpURLConnection openRest(String url, String method, String accessToken) throws IOException {
+        HttpURLConnection conn = open(url, method);
+        conn.setRequestProperty("Authorization", "Bearer " + accessToken);
+        conn.setRequestProperty("LinkedIn-Version", API_VERSION);
+        conn.setRequestProperty("X-Restli-Protocol-Version", "2.0.0");
+        return conn;
+    }
 
     private static HttpURLConnection open(String url, String method) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
